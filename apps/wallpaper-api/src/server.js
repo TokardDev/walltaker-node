@@ -46,11 +46,13 @@ import { createRealtimeQueue, startRealtimeDelivery } from './realtime-queue.js'
 import { createRealtimePublisher } from './realtime-publisher.js';
 import { createRealtimePresence, startPresenceCleanup } from './realtime-presence.js';
 import { createRealtimeHandler, createRealtimeRpc } from './realtime-rpc.js';
+import { createBridgeHandler, createBridgeStore, readBridgeConfig } from './bridge.js';
 
 for (const name of ['DATABASE_URL', 'REDIS_URL', 'SECRET_KEY_BASE', 'WALLTAKER_BASE_URL']) {
   if (!process.env[name]) throw new Error(`${name} is required`);
 }
 pg.types.setTypeParser(1114, (value) => new Date(value + 'Z'));
+const bridge = readBridgeConfig(process.env);
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
   max: 4,
@@ -389,6 +391,7 @@ const server = createApiServer({
     ? createSocialHandler({ secretKeyBase: process.env.SECRET_KEY_BASE, manage: manageSocial })
     : undefined,
   realtimeHandler,
+  bridgeHandler: bridge ? createBridgeHandler({ config: bridge, bridgeStore: createBridgeStore(redis) }) : undefined,
   linkHandler: managerPool
     ? createLinkHandler({
         secretKeyBase: process.env.SECRET_KEY_BASE,

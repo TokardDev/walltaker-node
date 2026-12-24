@@ -72,6 +72,29 @@ test('internal presence adapter cannot be reached through the public router', as
   assert.equal((await fetch('http://router:8080/_internal/wallpaper-presence/9.json', { method: 'POST' })).status, 404);
 });
 
+test('bridge requests route to the wallpaper API with a normalized path', async () => {
+  const result = await (
+    await fetch('http://router:8080/_bridge/v1/changes?since=0&limit=200', { headers: { 'bridge-peer': 'e622' } })
+  ).json();
+  assert.equal(result.backend, 'node');
+  assert.equal(result.path, '/_bridge/v1/changes?since=0&limit=200');
+  assert.equal(result.headers['bridge-peer'], 'e622');
+  const raw = await new Promise((resolve, reject) =>
+    http
+      .get({ host: 'router', port: 8080, path: '/x\\..\\_internal\\y/../_bridge/v1/hello' }, (response) => {
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk) => {
+          body += chunk;
+        });
+        response.on('end', () => resolve(JSON.parse(body)));
+        response.on('error', reject);
+      })
+      .on('error', reject),
+  );
+  assert.equal(raw.path, '/_bridge/v1/hello');
+});
+
 test('uses HTTP for direct requests without forwarded scheme', async () => {
   const response = await fetch('http://router:8080/up');
   const result = await response.json();

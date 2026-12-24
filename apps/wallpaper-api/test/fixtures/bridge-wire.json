@@ -1,0 +1,112 @@
+{
+  "keys": {
+    "e622": {
+      "seed": "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A",
+      "public_key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+      "kid": "If4x36FUomFia_hU"
+    },
+    "walltaker": {
+      "seed": "TM0Imyj_ltqdtsNG7BFOD1uKMZ81q6Yk2oz27U-4pvs",
+      "public_key": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw",
+      "kid": "OfcT0KZEJT8EUpQh"
+    }
+  },
+  "rfc8032_test1_empty_message_signature": "5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc-bRr0lv18FlbviRlUUFDjnoQCw",
+  "authority": [
+    { "origin": "https://e622.example", "authority": "e622.example" },
+    { "origin": "https://E622.Example:443/", "authority": "e622.example" },
+    { "origin": "http://localhost:3031", "authority": "localhost:3031" },
+    { "origin": "http://walltaker.example:80", "authority": "walltaker.example" }
+  ],
+  "targets": {
+    "valid": ["/_bridge/v1/hello", "/_bridge/v1/changes?since=0&limit=200", "/_bridge/v1/current?ids=1,2,abc_-"],
+    "invalid": [
+      "_bridge/v1/hello",
+      "/_bridge/v1/card?id=a%20b",
+      "/_bridge/v1/card?id=a b",
+      "/_bridge/v1/card?id=é",
+      "/_bridge/v1/x#frag"
+    ]
+  },
+  "verify_now": 1797854430000,
+  "requests": [
+    {
+      "name": "hello, walltaker to e622",
+      "from": "walltaker",
+      "authority": "e622.example",
+      "purpose": "hello",
+      "method": "GET",
+      "target": "/_bridge/v1/hello",
+      "body": null,
+      "time": 1797854400,
+      "nonce": "bm9uY2UtMDAwMDAwMDAwMQ",
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "BRIDGE-V1-REQUEST\nhello\nGET\ne622.example\n/_bridge/v1/hello\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n1797854400\nwalltaker\nOfcT0KZEJT8EUpQh\nbm9uY2UtMDAwMDAwMDAwMQ",
+      "headers": {
+        "bridge-peer": "walltaker",
+        "bridge-key": "OfcT0KZEJT8EUpQh",
+        "bridge-time": "1797854400",
+        "bridge-nonce": "bm9uY2UtMDAwMDAwMDAwMQ",
+        "bridge-purpose": "hello",
+        "bridge-signature": "jbagFOUpkXLSZgxDW3jCxKJ3g4QFohNRF0ucxTiDw6gkf4nd4o3pYqDwgA_WKTSbNKHI-jedtgSUr7FRTxUXDQ"
+      }
+    },
+    {
+      "name": "records, e622 to walltaker",
+      "from": "e622",
+      "authority": "walltaker.example",
+      "purpose": "records",
+      "method": "POST",
+      "target": "/_bridge/v1/records",
+      "body": "{\"v\":1,\"stream\":\"c3RyZWFtLWUtNjIyLTAwMQ\",\"records\":[{\"type\":\"actor\",\"id\":\"QUJDREVGR0hJSktMTU5PUA\",\"seq\":42,\"at\":\"2026-12-21T11:59:58.000Z\",\"state\":\"live\",\"name\":\"Kitty\",\"card_rev\":\"r1-9f2c\"}]}",
+      "time": 1797854400,
+      "nonce": "bm9uY2UtMDAwMDAwMDAwMg",
+      "body_sha256": "afd4f92dc9ba03e9fb0c73b77f3fa676720d5aaaa03df1f515224084a401efd8",
+      "canonical": "BRIDGE-V1-REQUEST\nrecords\nPOST\nwalltaker.example\n/_bridge/v1/records\nafd4f92dc9ba03e9fb0c73b77f3fa676720d5aaaa03df1f515224084a401efd8\n1797854400\ne622\nIf4x36FUomFia_hU\nbm9uY2UtMDAwMDAwMDAwMg",
+      "headers": {
+        "bridge-peer": "e622",
+        "bridge-key": "If4x36FUomFia_hU",
+        "bridge-time": "1797854400",
+        "bridge-nonce": "bm9uY2UtMDAwMDAwMDAwMg",
+        "bridge-purpose": "records",
+        "bridge-signature": "iEKmjDXFek120pOjGeshaG3tzBNKSC1Id2Qp8XIcTeslkNR7MbIVO6hWFk_UshPzfuEmjA_0fHBg5mQiNHjuAA"
+      }
+    }
+  ],
+  "responses": [
+    {
+      "name": "hello answer, e622 to walltaker",
+      "from": "e622",
+      "purpose": "hello",
+      "status": 200,
+      "request_nonce": "bm9uY2UtMDAwMDAwMDAwMQ",
+      "body": "{\"v\":1,\"peer\":\"e622\",\"protocol\":[1],\"accepts\":[\"wall\",\"actor\",\"link\",\"digest\"],\"endpoints\":[\"hello\",\"records\",\"changes\",\"snapshot\",\"command\",\"result\",\"card\",\"current\",\"keys\"],\"keys\":[{\"kid\":\"If4x36FUomFia_hU\",\"public_key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\",\"not_before\":null,\"not_after\":null}],\"stream\":\"c3RyZWFtLWUtNjIyLTAwMQ\",\"head\":57,\"peer_stream\":\"c3RyZWFtLXdhbGx0YWtlcg\",\"cursor\":31,\"time\":\"2026-12-21T12:00:01.000Z\"}",
+      "time": 1797854401,
+      "body_sha256": "976efe8a1b231e0214315c0068197fbbf67236de112f9d78f8daf9234e952088",
+      "canonical": "BRIDGE-V1-RESPONSE\nhello\n200\nbm9uY2UtMDAwMDAwMDAwMQ\n976efe8a1b231e0214315c0068197fbbf67236de112f9d78f8daf9234e952088\n1797854401\ne622\nIf4x36FUomFia_hU",
+      "headers": {
+        "bridge-peer": "e622",
+        "bridge-key": "If4x36FUomFia_hU",
+        "bridge-time": "1797854401",
+        "bridge-signature": "97jSXznCzII97RE4ljCoVk_uOZJp6biWwXE1uR6hotpAr_h307MnkJ7DIQ7K34_J35Z_JlCUbh3mFSc2C8PPAQ"
+      }
+    },
+    {
+      "name": "records ack, walltaker to e622",
+      "from": "walltaker",
+      "purpose": "records",
+      "status": 200,
+      "request_nonce": "bm9uY2UtMDAwMDAwMDAwMg",
+      "body": "{\"v\":1,\"stream\":\"c3RyZWFtLWUtNjIyLTAwMQ\",\"cursor\":42,\"accepts\":[\"wall\",\"actor\",\"link\",\"digest\"],\"rejected\":[],\"resync\":false}",
+      "time": 1797854401,
+      "body_sha256": "a2bd60094f4887b123cbeeb56c90ee252e8ff2cea5c89b4f6484a91244cbd313",
+      "canonical": "BRIDGE-V1-RESPONSE\nrecords\n200\nbm9uY2UtMDAwMDAwMDAwMg\na2bd60094f4887b123cbeeb56c90ee252e8ff2cea5c89b4f6484a91244cbd313\n1797854401\nwalltaker\nOfcT0KZEJT8EUpQh",
+      "headers": {
+        "bridge-peer": "walltaker",
+        "bridge-key": "OfcT0KZEJT8EUpQh",
+        "bridge-time": "1797854401",
+        "bridge-signature": "ME3RXHUk5b2aRPK9__-K0jvh0d58TZ1GSXqRGCmwYT4Z7XVfyhlI5xeIpmWtZ6vYAKYEp4lwnDJd0hztx8P-BQ"
+      }
+    }
+  ]
+}

@@ -165,6 +165,10 @@ services:
       WALLTAKER_BASE_URL: ${WALLTAKER_URL}
       NODE_WEB_INTERNAL_URL: http://node_web:3004
       E621_USER_AGENT: ${WALLTAKER_HOST} (forked from ailurus and run by ${E621_USER})
+      BRIDGE_PEER_ID: ${BRIDGE_PEER_ID:-}
+      BRIDGE_PEER_URL: ${BRIDGE_PEER_URL:-}
+      BRIDGE_PEER_KEYS: ${BRIDGE_PEER_KEYS:-}
+      BRIDGE_SIGNING_KEY: ${BRIDGE_SIGNING_KEY:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

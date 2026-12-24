@@ -19,6 +19,7 @@ export function createApiServer({
   activityHandler,
   browserHandler,
   blazerHandler,
+  bridgeHandler,
   readUser,
   authenticateKey,
   sessionViewer,
@@ -63,6 +64,7 @@ export function createApiServer({
       if (url.pathname.startsWith('/_internal/')) {
         return internalHandler ? await internalHandler(request, response, url) : send(404, { message: 'Not found.' });
       }
+      if (url.pathname.startsWith('/_bridge/') && bridgeHandler) return await bridgeHandler(request, response, url);
       const match = /^\/api\/links\/(\d+)(\.json|\/widget\.json)$/.exec(url.pathname);
       const reaction = /^\/api\/links\/(\d+)\/response\.json$/.exec(url.pathname);
       const userStatus = /^\/api\/users\/([^/]+)\.json$/.exec(url.pathname);

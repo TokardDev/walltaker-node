@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { connectedIds } from './presence-leases.js';
 
-const RATE = `local n = redis.call('INCR', KEYS[1]);
+export const RATE = `local n = redis.call('INCR', KEYS[1]);
   if n == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end; return n`;
 
 export function createRedisStore(client, { now = Date.now } = {}) {
