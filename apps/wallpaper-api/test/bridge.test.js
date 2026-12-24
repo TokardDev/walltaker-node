@@ -6,6 +6,7 @@ import test from 'node:test';
 import { createClient } from 'redis';
 import { createApiServer } from '../src/app.js';
 import {
+  createBridgeClient,
   createBridgeHandler,
   createBridgeStore,
   keyId,
@@ -34,7 +35,21 @@ const env = {
 
 async function setup(t, { peerLimit = 0, bridge = true } = {}) {
   const nonces = new Set(),
-    limited = [];
+    limited = [],
+    received = [];
+  const receiver = {
+    accepts: ['actor', 'digest'],
+    position: async () => ({ stream: 'c3RyZWFtLWUtNjIyLTAwMQ', cursor: 41 }),
+    receive: async (stream, records) => {
+      received.push(records);
+      return {
+        stream,
+        cursor: records.at(-1).seq,
+        rejected: [{ seq: 42, reason: 'unknown_type', field: null }],
+        resync: false,
+      };
+    },
+  };
   const store = {
     limit: async (...args) => {
       limited.push(args);
@@ -49,8 +64,8 @@ async function setup(t, { peerLimit = 0, bridge = true } = {}) {
     repository: {},
     bridgeHandler: bridge
       ? createBridgeHandler({
-          config: readBridgeConfig(config),
-          logger: { warn() {} },
+          config: readBridgeConfig(env),
+          receiver,
           now: () => vectors.verify_now,
           bridgeStore: {
             fresh: async (peer, nonce) => !nonces.has(peer + nonce) && !!nonces.add(peer + nonce),
@@ -68,7 +83,7 @@ async function setup(t, { peerLimit = 0, bridge = true } = {}) {
         server.close(resolve);
       }),
   );
-  return { base: `http://127.0.0.1:${server.address().port}`, nonces, limited };
+  return { base: `http://127.0.0.1:${server.address().port}`, nonces, limited, received };
 }
 
 function signed(
@@ -186,7 +201,7 @@ test('bridge paths are 404 without a peer', async (t) => {
   assert.equal(limited.length, 0);
 });
 
-test('hello answers signed, with no record types accepted yet', async (t) => {
+test('hello returns record types and cursor', async (t) => {
   const { base } = await setup(t);
   const [status, hello] = await ask(base, 'hello', '/_bridge/v1/hello');
   assert.equal(status, 200);
@@ -194,19 +209,19 @@ test('hello answers signed, with no record types accepted yet', async (t) => {
     v: 1,
     peer: 'walltaker',
     protocol: [1],
-    accepts: [],
+    accepts: ['actor', 'digest'],
     endpoints: ['hello', 'records'],
     keys: [{ kid: walltaker.kid, public_key: walltaker.public_key, not_before: null, not_after: null }],
     stream: null,
     head: 0,
-    peer_stream: null,
-    cursor: 0,
+    peer_stream: 'c3RyZWFtLWUtNjIyLTAwMQ',
+    cursor: 41,
     time: '2026-12-21T12:00:30.000Z',
   });
 });
 
 test('records are applied once and the answer is signed', async (t) => {
-  const { base } = await setup(t);
+  const { base, received } = await setup(t);
   const post = () =>
     fetch(base + records.target, {
       method: 'POST',
@@ -219,10 +234,11 @@ test('records are applied once and the answer is signed', async (t) => {
     v: 1,
     stream: 'c3RyZWFtLWUtNjIyLTAwMQ',
     cursor: 42,
-    accepts: [],
+    accepts: ['actor', 'digest'],
     rejected: [{ seq: 42, reason: 'unknown_type', field: null }],
     resync: false,
   });
+  assert.deepEqual(received, [JSON.parse(records.body).records]);
   const replay = await post();
   assert.equal(replay.status, 401);
   assert.deepEqual(await answer(replay, 'records', records.nonce), { v: 1, error: 'replay' });
@@ -308,6 +324,92 @@ test('only signed requests count toward the peer limit', async (t) => {
     [forged.status, forged.headers.get('bridge-signature'), peer.limited, peer.nonces.size],
     [401, null, [], 1],
   );
+});
+
+test('outbound requests are signed and unsigned answers ignored', async (t) => {
+  const config = readBridgeConfig(env),
+    seen = [];
+  let sign = true;
+  const server = http
+    .createServer(async (request, response) => {
+      const h = request.headers,
+        sent = Buffer.concat(await request.toArray());
+      const text = requestCanonical({
+        purpose: h['bridge-purpose'],
+        method: request.method,
+        authority: '127.0.0.1:' + server.address().port,
+        target: request.url,
+        body: sent,
+        time: h['bridge-time'],
+        peer: h['bridge-peer'],
+        kid: h['bridge-key'],
+        nonce: h['bridge-nonce'],
+      });
+      seen.push(
+        verifyText(text, h['bridge-signature'], publicKey(walltaker.public_key)) &&
+          (request.method === 'GET' ? !sent.length : h['content-type'] === 'application/json'),
+      );
+      const body = JSON.stringify({ v: 1, ok: true }),
+        time = vectors.verify_now / 1000;
+      response.writeHead(200, {
+        'bridge-peer': 'e622',
+        'bridge-key': e622.kid,
+        'bridge-time': String(time),
+        'bridge-signature': signText(
+          responseCanonical({
+            purpose: h['bridge-purpose'],
+            status: 200,
+            nonce: sign ? h['bridge-nonce'] : NONCE,
+            body,
+            time,
+            peer: 'e622',
+            kid: e622.kid,
+          }),
+          privateKey(e622.seed),
+        ),
+      });
+      response.end(body);
+    })
+    .listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  config.peer.url = `http://127.0.0.1:${server.address().port}`;
+  const request = createBridgeClient({ config, now: () => vectors.verify_now });
+  assert.deepEqual(await request('changes', '/_bridge/v1/changes?since=0&limit=200'), {
+    status: 200,
+    data: { v: 1, ok: true },
+    retry: 0,
+  });
+  assert.equal((await request('records', '/_bridge/v1/records', '{"v":1}')).status, 200);
+  sign = false;
+  await assert.rejects(request('changes', '/_bridge/v1/changes?since=0&limit=200'), /without a valid signature/);
+  sign = true;
+  await assert.rejects(
+    createBridgeClient({ config, now: () => vectors.verify_now + 301000 })('changes', '/_bridge/v1/changes?since=0'),
+    /without a valid signature/,
+  );
+  assert.deepEqual(seen, [true, true, true, true]);
+});
+
+test('answers are limited to 1 MiB and an unsigned 429 means wait', async () => {
+  const config = readBridgeConfig(env);
+  let pulled = 0;
+  const endless = new ReadableStream({
+    pull(controller) {
+      pulled++;
+      controller.enqueue(new Uint8Array(65536));
+    },
+  });
+  const answering = (response) =>
+    createBridgeClient({ config, fetchImpl: async () => response })('hello', '/_bridge/v1/hello');
+  await assert.rejects(answering(new Response(endless)), /too much/);
+  assert.ok(pulled < 20);
+  assert.deepEqual(await answering(new Response('{}', { status: 429, headers: { 'retry-after': '17' } })), {
+    status: 429,
+    data: null,
+    retry: 17,
+  });
+  assert.equal((await answering(new Response('', { status: 429, headers: { 'retry-after': '99999' } }))).retry, 300);
 });
 
 function redisTest(name, keys, run) {

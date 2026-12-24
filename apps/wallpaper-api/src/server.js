@@ -46,7 +46,8 @@ import { createRealtimeQueue, startRealtimeDelivery } from './realtime-queue.js'
 import { createRealtimePublisher } from './realtime-publisher.js';
 import { createRealtimePresence, startPresenceCleanup } from './realtime-presence.js';
 import { createRealtimeHandler, createRealtimeRpc } from './realtime-rpc.js';
-import { createBridgeHandler, createBridgeStore, readBridgeConfig } from './bridge.js';
+import { createBridgeClient, createBridgeHandler, createBridgeStore, readBridgeConfig } from './bridge.js';
+import { createBridgeReceiver } from './bridge-receiver.js';
 
 for (const name of ['DATABASE_URL', 'REDIS_URL', 'SECRET_KEY_BASE', 'WALLTAKER_BASE_URL']) {
   if (!process.env[name]) throw new Error(`${name} is required`);
@@ -224,6 +225,29 @@ const browserPool = process.env.BROWSER_DATABASE_URL
   : null;
 browserPool?.on('error', (error) => console.error(`Browser database: ${error.code || error.name}`));
 if (browserPool) await browserPool.query('SELECT id FROM node_browser_sessions LIMIT 0');
+async function startBridge(config) {
+  const bridgePool = new pg.Pool({
+    connectionString: process.env.BRIDGE_DATABASE_URL,
+    max: 4,
+    connectionTimeoutMillis: 3000,
+    idleTimeoutMillis: 10000,
+    statement_timeout: 10000,
+  });
+  bridgePool.on('error', (error) => console.error(`Bridge database: ${error.code || error.name}`));
+  await bridgePool.query('SELECT cursor FROM node_bridge_peers LIMIT 0').catch((error) => {
+    throw new Error('Bridge requires BRIDGE_DB_USER and BRIDGE_DB_PASSWORD', { cause: error });
+  });
+  const { id: peer } = config.peer,
+    bridgeStore = createBridgeStore(redis),
+    parts = { pool: bridgePool, peer, request: createBridgeClient({ config }) },
+    receiver = createBridgeReceiver(parts);
+  return {
+    handler: createBridgeHandler({ config, bridgeStore, receiver }),
+    stop: receiver.start(),
+    end: () => bridgePool.end(),
+  };
+}
+const running = bridge && (await startBridge(bridge));
 const browserAccounts = createBrowserAccounts({
   secretKeyBase: process.env.SECRET_KEY_BASE,
   url: process.env.ACCOUNTS_INTERNAL_URL || 'http://accounts:3003',
@@ -391,7 +415,7 @@ const server = createApiServer({
     ? createSocialHandler({ secretKeyBase: process.env.SECRET_KEY_BASE, manage: manageSocial })
     : undefined,
   realtimeHandler,
-  bridgeHandler: bridge ? createBridgeHandler({ config: bridge, bridgeStore: createBridgeStore(redis) }) : undefined,
+  bridgeHandler: running?.handler,
   linkHandler: managerPool
     ? createLinkHandler({
         secretKeyBase: process.env.SECRET_KEY_BASE,
@@ -431,12 +455,14 @@ const shutdown = () => {
     await blazerTick;
     await stopAutomation();
     await stopNativeDelivery();
+    await running?.stop();
     await Promise.all([stopRealtimeDelivery(), stopPresenceCleanup()]);
     await Promise.all([
       pool.end(),
       writerPool?.end(),
       managerPool?.end(),
       realtimePool?.end(),
+      running?.end(),
       socialPool?.end(),
       discoveryPool?.end(),
       trackerPool?.end(),

@@ -40,6 +40,8 @@ services:
       DELIVERY_DB_PASSWORD: ${DELIVERY_DB_PASSWORD}
       BLAZER_DB_USER: ${BLAZER_DB_USER}
       BLAZER_DB_PASSWORD: ${BLAZER_DB_PASSWORD}
+      BRIDGE_DB_USER: ${BRIDGE_DB_USER:-}
+      BRIDGE_DB_PASSWORD: ${BRIDGE_DB_PASSWORD:-}
     depends_on:
       database:
         condition: service_healthy
@@ -169,6 +171,7 @@ services:
       BRIDGE_PEER_URL: ${BRIDGE_PEER_URL:-}
       BRIDGE_PEER_KEYS: ${BRIDGE_PEER_KEYS:-}
       BRIDGE_SIGNING_KEY: ${BRIDGE_SIGNING_KEY:-}
+      BRIDGE_DATABASE_URL: postgres://${BRIDGE_DB_USER:-}:${BRIDGE_DB_PASSWORD:-}@${DB_HOST}:${DB_PORT}/${DB_NAME}
     depends_on:
       migrate:
         condition: service_completed_successfully

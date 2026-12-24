@@ -191,6 +191,7 @@ export function provision(env = process.env) {
       'browser',
       'delivery',
       'blazer',
+      'bridge',
     ];
   const pgEnv = {
     ...env,

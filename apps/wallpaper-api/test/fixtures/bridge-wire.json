@@ -108,5 +108,181 @@
         "bridge-signature": "ME3RXHUk5b2aRPK9__-K0jvh0d58TZ1GSXqRGCmwYT4Z7XVfyhlI5xeIpmWtZ6vYAKYEp4lwnDJd0hztx8P-BQ"
       }
     }
-  ]
+  ],
+  "records": {
+    "valid": [
+      {
+        "name": "actor live",
+        "input": {
+          "type": "actor",
+          "id": "77",
+          "seq": 46,
+          "at": "2026-12-21T12:00:00.000Z",
+          "state": "live",
+          "name": "Fluffy",
+          "card_rev": "9"
+        }
+      },
+      {
+        "name": "actor with an extra field",
+        "input": {
+          "type": "actor",
+          "id": "QUJDREVGR0hJSktMTU5PUA",
+          "seq": 47,
+          "at": "2026-12-21T12:00:00.000Z",
+          "state": "live",
+          "name": "Kitty",
+          "card_rev": null,
+          "e621_id": 1
+        },
+        "expected": {
+          "type": "actor",
+          "id": "QUJDREVGR0hJSktMTU5PUA",
+          "seq": 47,
+          "at": "2026-12-21T12:00:00.000Z",
+          "state": "live",
+          "name": "Kitty",
+          "card_rev": null
+        }
+      },
+      {
+        "name": "actor withdrawn",
+        "input": {
+          "type": "actor",
+          "id": "78",
+          "seq": 48,
+          "at": "2026-12-21T12:00:00.000Z",
+          "state": "withdrawn",
+          "name": "Old"
+        },
+        "expected": { "type": "actor", "id": "78", "seq": 48, "at": "2026-12-21T12:00:00.000Z", "state": "withdrawn" }
+      },
+      {
+        "name": "actor deleted",
+        "input": { "type": "actor", "id": "78", "seq": 49, "at": "2026-12-21T12:00:00.000Z", "state": "deleted" }
+      },
+      {
+        "name": "digest",
+        "input": {
+          "type": "digest",
+          "seq": 51,
+          "at": "2026-12-21T12:00:00.000Z",
+          "kinds": {
+            "actor": {
+              "count": 2,
+              "buckets": {
+                "34": { "n": 1, "h": "eeb41a6111fa29ec3525e671e8c22096952f9e26c0ca83298d18151b7ee04b87" },
+                "a8": { "n": 1, "h": "5b35b872ee480c6e8fd41b9d4daaaf04bd339ca6af1ef7809834916e79f82061" }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "unknown type",
+        "input": { "type": "chat", "id": "1", "seq": 60, "at": "2026-12-21T12:00:00.000Z" },
+        "reason": "unknown_type"
+      },
+      {
+        "name": "seq 0",
+        "like": "actor live",
+        "change": { "seq": 0 },
+        "reason": "invalid",
+        "field": "seq"
+      },
+      {
+        "name": "time without Z",
+        "like": "actor live",
+        "change": { "at": "2026-12-21T12:00:00.000+00:00" },
+        "reason": "invalid",
+        "field": "at"
+      },
+      {
+        "name": "line break in name",
+        "like": "actor live",
+        "change": { "name": "Two\nlines", "card_rev": null },
+        "reason": "invalid",
+        "field": "name"
+      },
+      {
+        "name": "unknown state",
+        "like": "actor deleted",
+        "change": { "state": "hidden" },
+        "reason": "invalid",
+        "field": "state"
+      },
+      {
+        "name": "id with a slash",
+        "like": "actor deleted",
+        "change": { "id": "a/b" },
+        "reason": "invalid",
+        "field": "id"
+      },
+      {
+        "name": "wrong digest count",
+        "input": {
+          "type": "digest",
+          "seq": 66,
+          "at": "2026-12-21T12:00:00.000Z",
+          "kinds": {
+            "actor": {
+              "count": 3,
+              "buckets": {
+                "34": { "n": 1, "h": "eeb41a6111fa29ec3525e671e8c22096952f9e26c0ca83298d18151b7ee04b87" },
+                "a8": { "n": 1, "h": "5b35b872ee480c6e8fd41b9d4daaaf04bd339ca6af1ef7809834916e79f82061" }
+              }
+            }
+          }
+        },
+        "reason": "invalid",
+        "field": "kinds.actor.count"
+      }
+    ]
+  },
+  "digest": {
+    "bucket_of": {
+      "5": "ef",
+      "17": "45",
+      "77": "a8",
+      "78": "34",
+      "999": "83",
+      "1234": "03",
+      "QUJDREVGR0hJSktMTU5PUA": "9d",
+      "dGVzdC13YWxsLWlkLTAwMQ": "c5"
+    },
+    "bucket_hash": [
+      {
+        "entries": [
+          { "id": "b", "seq": 2 },
+          { "id": "a", "seq": 1 }
+        ],
+        "hash": "16f3afa1c05350e327e79c057d4c6946e9e29d1734603350a0d7f6fd927c6538"
+      },
+      { "entries": [], "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" },
+      {
+        "entries": [
+          { "id": "10", "seq": 5 },
+          { "id": "9", "seq": 5 }
+        ],
+        "hash": "b5bc4a4ef1d95b7c844b0cb230182bed6607a1e35d31288bd26dd3b2382dd211"
+      }
+    ],
+    "inputs": {
+      "actor": [
+        { "id": "77", "seq": 2 },
+        { "id": "78", "seq": 9 }
+      ]
+    },
+    "kinds": {
+      "actor": {
+        "count": 2,
+        "buckets": {
+          "34": { "n": 1, "h": "eeb41a6111fa29ec3525e671e8c22096952f9e26c0ca83298d18151b7ee04b87" },
+          "a8": { "n": 1, "h": "5b35b872ee480c6e8fd41b9d4daaaf04bd339ca6af1ef7809834916e79f82061" }
+        }
+      }
+    }
+  }
 }

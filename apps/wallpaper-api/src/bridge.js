@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify } from 'node:crypto';
 import { isBatch, isPeer, isRandomId, match } from './bridge-fields.js';
 import { RATE } from './redis.js';
 
@@ -14,6 +14,36 @@ const isSeconds = match(/^[1-9][0-9]{0,11}$/),
 const inTime = (seconds, now) => Math.abs(now - seconds * 1000) <= SKEW * 1000;
 
 export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+export const randomId = () => randomBytes(16).toString('base64url');
+export const transaction = (pool) => async (work) => {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const result = await work(c);
+    await c.query('COMMIT');
+    return result;
+  } catch (error) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    c.release();
+  }
+};
+export const every = (interval, work, failed) => {
+  let running = null;
+  const timer = setInterval(() => {
+    running ||= work()
+      .catch(failed)
+      .finally(() => {
+        running = null;
+      });
+  }, interval);
+  timer.unref();
+  return async () => {
+    clearInterval(timer);
+    await running;
+  };
+};
 export const wireOk = (data) => ({ status: 200, data: { v: 1, ...data } });
 export const wireError = (status, error, more) => ({ status, data: { v: 1, error, ...more } });
 
@@ -98,38 +128,70 @@ function parseRecords(body) {
   return data?.v === 1 && isRandomId(data.stream) && isBatch(data.records) && data.records.length ? data : null;
 }
 
-export function createBridgeHandler({ config, bridgeStore, logger = console, now = Date.now }) {
+export function createBridgeClient({ config, fetchImpl = fetch, now = Date.now }) {
+  const { id, kid, peer } = config,
+    authority = new URL(peer.url).host;
+  return async (purpose, target, body) => {
+    const time = Math.floor(now() / 1000),
+      nonce = randomId(),
+      method = body == null ? 'GET' : 'POST';
+    const text = requestCanonical({ purpose, method, authority, target, body, time, peer: id, kid, nonce });
+    const response = await fetchImpl(peer.url + target, {
+      method,
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+      headers: {
+        ...(body != null && { 'content-type': 'application/json' }),
+        'bridge-peer': id,
+        'bridge-key': kid,
+        'bridge-time': String(time),
+        'bridge-nonce': nonce,
+        'bridge-purpose': purpose,
+        'bridge-signature': signText(text, config.key),
+      },
+    });
+    const retryAfter = Math.ceil(response.headers.get('retry-after')) || 0;
+    // A 429 can come from a proxy without a signature.
+    if (response.status === 429) {
+      await response.body?.cancel();
+      return { status: 429, data: null, retry: Math.min(300, Math.max(1, retryAfter || 30)) };
+    }
+    const answer = await read(response.body ?? []);
+    if (!answer) throw new Error(`${purpose} answered too much`);
+    const { status } = response;
+    const [from, theirKid, at, , , signature] = HEADERS.map((name) => response.headers.get(name) || '');
+    const key = from === peer.id && peer.keys.get(theirKid);
+    const signed = responseCanonical({ purpose, status, nonce, body: answer, time: at, peer: from, kid: theirKid });
+    if (!key || !isSeconds(at) || !inTime(at, now()) || !isSignature(signature) || !verifyText(signed, signature, key))
+      throw new Error(`${purpose} answered without a valid signature`);
+    return { status, data: JSON.parse(answer), retry: Math.min(3600, retryAfter) };
+  };
+}
+
+export function createBridgeHandler({ config, bridgeStore, receiver, now = Date.now }) {
   const { authority, peer } = config;
   const endpoints = {
-    'GET hello': () =>
-      wireOk({
+    'GET hello': async () => {
+      const theirs = await receiver.position();
+      return wireOk({
         peer: config.id,
         protocol: [1],
-        accepts: [],
+        accepts: receiver.accepts,
         endpoints: Object.keys(endpoints).map((key) => key.split(' ')[1]),
         keys: [{ kid: config.kid, public_key: config.publicKey, not_before: null, not_after: null }],
         stream: null,
         head: 0,
-        peer_stream: null,
-        cursor: 0,
+        peer_stream: theirs.stream,
+        cursor: theirs.cursor,
         time: new Date(now()).toISOString(),
-      }),
-    'POST records': (body) => {
+      });
+    },
+    'POST records': async (body) => {
       const batch = parseRecords(body);
       if (!batch) return wireError(400, 'bad_request');
-      // No record type is accepted yet: acknowledge every record so the peer's stream never stalls.
-      logger.warn(`Bridge peer ${peer.id} pushed ${batch.records.length} records of types this site does not accept`);
-      return wireOk({
-        stream: batch.stream,
-        cursor: batch.records.at(-1).seq,
-        accepts: [],
-        rejected: batch.records.map(({ seq, type }) =>
-          typeof type === 'string'
-            ? { seq, reason: 'unknown_type', field: null }
-            : { seq, reason: 'invalid', field: 'type' },
-        ),
-        resync: false,
-      });
+      const { stream, cursor, rejected, resync } = await receiver.receive(batch.stream, batch.records);
+      return wireOk({ stream, cursor, accepts: receiver.accepts, rejected, resync });
     },
   };
   return async (request, response, url) => {

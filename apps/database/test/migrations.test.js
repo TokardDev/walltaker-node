@@ -182,7 +182,7 @@ test(
           assert.deepEqual(await applicationSnapshot(pool), data);
           await validateBaseline(pool, schemaDirectory);
           await migrate(pool, { ...options, check: true });
-          assert.equal((await pool.query('SELECT count(*) FROM node_schema_migrations')).rows[0].count, '8');
+          assert.equal((await pool.query('SELECT count(*) FROM node_schema_migrations')).rows[0].count, '9');
           assert.equal(
             (await pool.query("SELECT 'requires_api_key'::ability AS ability")).rows[0].ability,
             'requires_api_key',
